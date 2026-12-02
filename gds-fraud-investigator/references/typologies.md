@@ -16,7 +16,7 @@ The structural motif each typology is built from. Score one suspect with `score_
 | `cycle_3` | A→B→C→A, strict temporal order | T3 Round-Tripping 3-Party, T5 Long-Cycle, T11 Multi-Round-Tripping |
 | `chain_k` | open A→B→…→Z chain of length k (3–8), monotone timestamps | T5 Multi-Stage Layering, T18 Multi-Jurisdiction Latency Chain |
 | `structuring` | A→B→C→D, hop 1 ≥ `amt1_min`, hops 2–3 ≤ `amt2_max` | structuring / smurfing |
-| `split_recombine` | diamond S → {M₁…Mₖ} → D, all splits before all recombines | `direction="forward"`: T1 Structured Layering (scatter-gather); `direction="backward"`: T12 Parallel Layering, T13 Concentrator / Sink (diamond subtype) |
+| `split_recombine` | diamond S → {M₁…Mₖ} → D, each recombine after its own split, within one window of it | `direction="forward"`: T1 Structured Layering (scatter-gather); `direction="backward"`: T12 Parallel Layering, T13 Concentrator / Sink (diamond subtype) |
 | `bipartite_burst` | complete K_{k,m} in a tight window | T16 Mirror-Flow Burst (cohort / parallel-collusion variant) |
 
 ### Typology 1: Structured Layering

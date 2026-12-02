@@ -5,7 +5,7 @@ license: Apache-2.0
 compatibility: Requires pip install "hypertopos[spark]" (PySpark 3.5 or 4, Python 3.12; on Databricks, Runtime 16+ or serverless environment 3+). Works on classic clusters and Spark Connect. Hand-off to an agent needs hypertopos-mcp.
 metadata:
   author: Karol Kędzia
-  version: 0.12.0
+  version: 0.13.0
 ---
 
 # GDS on Spark
@@ -99,7 +99,7 @@ Each row gives `value`, the population `mu` and `sigma` (the group's with `group
 
 **Finding entities by position.** When the question names dimensions ("accounts with many counterparties but small amounts", "the top 1 % by inflow that are not flagged"), run with `dimension_ranks=True` and filter the result in SQL on `dimension_rank_pct['<dimension>']` (0-100, the share of the population below the entity's measured value; within the entity's group with `score_per_group`). Do not rebuild the ranks from the events with window functions: the column ranks against the population the entity was scored in. A rank near 50 on a dimension listed in `tied_dimensions` means "the common value", not "average". The rank is of the value as measured: the score uses shares and spreads after a small-count adjustment (so `explain` can show a different value), but equal measured values always rank equal.
 
-**Writing up a case.** When an entity goes into a report, a ticket or a table, take its row from `evidence_record(result, entities=[...])` instead of assembling it from `explain`, `axis_evidence` and the card. Quote `notes` in the write-up: `tied_dimension:<dim>` means the reason rests on one rare value, `reference_cannot_flag` means the population was too small to flag anyone, `scope_pooled` / `scope_global` mean the entity was not compared with its own group. Keep `calibration` with the case: it identifies the population the verdict was made against.
+**Writing up a case.** When an entity goes into a report, a ticket or a table, take its row from `evidence_record(result, entities=[...])` instead of assembling it from `explain`, `axis_evidence` and the card. Quote `notes` in the write-up: `tied_dimension:<dim>` means the reason rests on one rare value, `reference_cannot_flag` means the population was too small to flag anyone, `scope_pooled` / `scope_global` mean the entity was not compared with its own group. When a case may rest on a value far outside the population (a unit error, amounts a thousand times too large), call it with `range_notes=True`: `at_population_maximum:<dim>` marks a dimension where the entity sits at the top of its population, and there the score cannot tell "just above everyone" from "far above everyone", so check the measured value itself before reading a weak p-value as "nothing unusual". Keep `calibration` with the case: it identifies the population the verdict was made against.
 
 ## 6. Score new data without recalibrating
 
@@ -150,4 +150,4 @@ With the MCP server on that sphere, the investigation continues with the other s
 - Scoring a batch against a calibration of a different window length (a day against a month): window-length dimensions push nearly every entity over the budget.
 - Passing labels as dimensions, or tuning `percentile` until a known case is flagged.
 - Collecting the event table to the driver (`toPandas()` on raw events). Only the per-entity result is small.
-- Treating `max_entities` as a memory guarantee. It counts rows; the real limit is the driver's memory (about 2.5 GB per million entities at the peak, with `mahal` alone or with `current`; size the driver at about 3 GB per million). On Spark Connect, `score` also sends the calibration with its tasks (about 16 MB per million fitted entities) and a message above 128 MB is refused, so `score` there works up to about 8 million fitted entities. Where the driver's memory cannot be set, as on Databricks serverless, it can also vary between runs. Compare the estimate with the driver before a large run; if it is close, lower `max_entities` or use a driver with more memory.
+- Treating `max_entities` as a memory guarantee. It counts rows; the real limit is the driver's memory (about 1.5 GB per million entities at the peak, with `mahal` alone or with `current`; size the driver at about 2 GB per million). On Spark Connect, `score` also sends the calibration with its tasks (about 16 MB per million fitted entities) and a message above 128 MB is refused, so `score` there works up to about 8 million fitted entities. Where the driver's memory cannot be set, as on Databricks serverless, it can also vary between runs. Compare the estimate with the driver before a large run; if it is close, lower `max_entities` or use a driver with more memory.

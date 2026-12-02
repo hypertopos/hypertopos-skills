@@ -58,6 +58,15 @@ Python API or the `hypertopos sphere ingest` CLI verb.
 > `HyperSphere.promote_branch`) or delete the branch. A full
 > `hypertopos build` is refused while the sphere has branches.
 
+> **Old versions stay on disk.** Every ingest, recalibration and build keeps
+> the previous dataset versions, so a sphere that is updated often keeps
+> growing. Run `hypertopos sphere cleanup my_sphere/` (or
+> `HyperSphere.cleanup_versions()`) regularly, e.g. daily: it removes versions
+> superseded more than 24 hours ago and keeps the latest of every dataset. A
+> session another process (such as the MCP server) has open keeps working as
+> long as it refreshes (or is reopened) within 24 hours after each update;
+> promote or delete branches first, cleanup is refused while one exists.
+
 > **Unsupported pattern types.** `incremental_update` reconstructs geometry
 > against the *global* μ/σ/θ, so it refuses a pattern calibrated per group
 > (`group_by_property`), per cluster (`gmm_n_components`), or carrying an FDR

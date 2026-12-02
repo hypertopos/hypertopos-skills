@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.13.0] — 2026-12-02
+
+### Changed
+
+- `gds-investigator` and `gds-fraud-investigator` motif references say where `split_recombine` and `bipartite_burst` are looked for: the seed's last window, then its densest one, with the seed's unrelated counterparties left out of a `bipartite_burst`.
+- `gds-spark`: driver sizing guidance for `find_anomalies` lowered to about 2 GB per million entities (peak about 1.5 GB per million).
+- `gds-spark`: a case that may rest on a value far outside the population is written up with `evidence_record(..., range_notes=True)`, and an `at_population_maximum:<dim>` note is followed by a look at the measured value.
+- `gds-sphere-designer`: the operations reference explains that updates keep old dataset versions on disk and when to run `hypertopos sphere cleanup`.
+
+### Fixed
+
+- Motif references state the `split_recombine` time order as the server applies it (each recombine follows its own split by at most one window), the time bounds of a `bipartite_burst`, and no longer name a `seed_role` field that the server does not return.
+
 ## [0.12.0] — 2026-11-12
 
 ### Added
