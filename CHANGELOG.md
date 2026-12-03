@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.13.1] — 2026-12-03
+
+### Changed
+
+- Motif references state the new `bipartite_burst` sink default (`min_m` 2).
+
 ## [0.13.0] — 2026-12-02
 
 ### Changed
