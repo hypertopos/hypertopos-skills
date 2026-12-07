@@ -14,7 +14,7 @@ What follows for an investigation:
 - **A tighter list** = a higher `anomaly_percentile` in the pattern YAML (rebuild), or keep the entities whose `conformal_p` is below a smaller alpha — `assess_anomaly_certainty` sweeps `perturbation_alphas` for one entity.
 - **Old references drift.** `check_alerts` raises `calibration_age` when a pattern's calibration is older than 60 days, `alarm_rate_drift` when rows written since the calibration already exceed the budget, and `population_drift` when those rows no longer follow the calibrated population (their p-values are then not valid against it); `recalibrate(pattern_id)` refits it before you lean on the budget.
 
-Event, GMM and discrete patterns keep `delta_norm` against θ as the decision; their `conformal_p` is on `delta_norm`.
+Event, GMM and discrete patterns keep `delta_norm` against θ as the decision. They have no p-value: their results carry no `conformal_p`, their `calibration.guarantee` is `"none"`, and `composite_risk` lists them with `excluded: "flagged_by_theta"` instead of combining them. There is no budget statement to make for their lists; report `delta_norm / θ` instead.
 
 ## The cell gate: where anomalies concentrate
 

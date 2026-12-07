@@ -5,7 +5,7 @@ license: Apache-2.0
 compatibility: Requires hypertopos MCP server. Designed for Claude Code and compatible agents.
 metadata:
   author: Karol Kędzia
-  version: 0.11.0
+  version: 0.14.0
   mcp-server: hypertopos
 ---
 
@@ -74,6 +74,7 @@ sphere state; `vector_index_health.is_stale` below is about ANN index coverage.)
 | `calibration_age` | The pattern's calibration reference is older than 60 days; its `conformal_p` (and so the alarm budget behind `is_anomaly`) drifts as the population moves. `recalibrate(pattern_id)` — on a branch first if the change needs review — then `compare_calibrations(pattern_id)` to see what moved. |
 | `alarm_rate_drift` | Among rows written since the last calibration, the flagged count exceeds the alarm budget (one-sided beta-binomial p < 0.01, which allows for the calibration's own noise): the population has moved from its reference. Recalibrate — ideally on a branch first, compare alarms and rankings with `compare_calibrations(pattern_id)`, then promote. `check_alerts` `details` carries `n_new`, `flagged`, `expected`, `p_value`. Not raised on per-group calibrated patterns or on spheres built before new rows were calibrated out of fold (rebuild those). |
 | `population_drift` | Rows written since the last calibration no longer follow the calibrated population: their `conformal_p` is no longer uniform, or a dimension's values moved (`drifted_dimensions` names them) — the same test Spark's `calibration_status` reports as `drift`, and it fires also when the flagged count still looks normal. Their p-values (and so `is_anomaly`) are not valid against the old reference: recalibrate, ideally on a branch, compare with `compare_calibrations(pattern_id)`, then promote. The drifted dimensions say where the population moved. `details`: `rows`, `flagged`, `alarm_rate`, `expected_alarm_rate`, `p_distribution`, `p_dimensions`, `drifted_dimensions`, `p_flag_count`, `status`. |
+| `calibration.status` on any verdict | The same checks, per pattern, on every tool that reports a verdict: `ok`, `drift` (`guarantee` drops to `"none"`: treat its flags as unbounded until a recalibration), `stale` (older than 60 days), or `untested` with `reason: "too_few_rows"` (rows arrived since the calibration, fewer than the drift checks need). `calibrated_at` dates the fit. Spark's `calibration_status` reports a scored batch in the same words. |
 | `stale_vector_index` | Incrementally-appended geometry rows sit outside the ANN (IVF) index, so trajectory / similarity tools (`detect_trajectory_anomaly`, `find_similar_entities`, `find_drifting_similar`) silently miss them. MEDIUM severity. Drill down with the `vector_index_health` block (see below) to read the unindexed fraction, then trigger a reindex on the builder side. |
 
 ### `stale_vector_index` drilldown — reading `vector_index_health`
@@ -143,20 +144,24 @@ find_drifting_entities(pattern_id, top_n=10, forecast_horizon=3)
 
 - Single high-displacement drifter = entity-level behavioral change
 - Cluster of drifters in same direction = systemic population shift
-- `forecast_anomaly=true` + `reliability=high` = early warning
+- `drift_forecast.predicted_delta_norm` above the entity's recent slice norms + `reliability=high` = rising trend, worth a look; `time_to_boundary` set = the trajectory crosses an alias boundary within that many steps
+- The forecast is a trend of the slices, not a verdict: slices hold per-window values on their own scale, so compare a forecast with the entity's slices, never with theta or the current polygon. On a calibrated pattern the verdict is `is_anomaly` / `conformal_p` of the current polygon (`get_solid` reports it as `forecast.current_is_anomaly`)
 
-**Drift direction triage.** `find_drifting_entities` now returns `drift_direction` per entity. On a monitoring sweep, triage thus: `deteriorating` (highest priority, entities moving away from the population centre — trending toward anomaly), `neutral` (lateral motion, monitor), `normalizing` (lowest priority, already self-correcting). Filter the top-N list by `drift_direction == "deteriorating"` before escalating, otherwise alerts include entities that are actively recovering. Windows without events are left out of the trajectory (`num_inactive_slices`), so a busy-then-silent entity has no drift — look for it with `find_anomalies`, not here.
+**Reading the numbers.** Drift runs between the mean of the first and the last third of an entity's active windows, so one odd window does not decide it. A window that covers only part of its span is left out while two active windows remain — the opening one of an entity that appeared mid-period, and the last one of the data when it runs past the last event (the forecasts skip that one too) — so `num_slices`, `first_timestamp` and `last_timestamp` describe the windows used: an entity active to the end of the data shows the window before the last as `last_timestamp`. Top-level `untracked_dims` lists dimensions the slices hold constant (static columns, inter-event times, graph-algorithm dims); they are left out of every metric — do not read their absence as "no change". `saturated_dims` names dims whose endpoint sits at the slice scale ceiling: the real change there is at least the reported one, and many drifters tied at the same values on the same saturated dims are hitting the scale bound, not moving together.
+
+**Drift direction triage.** `find_drifting_entities` returns `drift_direction` per entity. On a monitoring sweep, triage thus: `deteriorating` (highest priority, entities moving away from the population centre — trending toward anomaly), `neutral` (lateral motion, monitor), `normalizing` (lowest priority, already self-correcting). Filter the top-N list by `drift_direction == "deteriorating"` before escalating, otherwise alerts include entities that are actively recovering. Windows without events are left out of the trajectory (`num_inactive_slices`), so a busy-then-silent entity has no drift — look for it with `find_anomalies`, not here.
 
 For top drifters, `dive_solid(key, pattern_id)` reveals whether it is
-gradual drift or a sudden jump. If edge table available: `degree_velocity(key, pattern_id)` — accelerating degree alongside geometric displacement = strong behavioral change confirmation.
+gradual drift or a sudden jump; slices listed in `inactive_slice_indices` are windows without events (the same absence vector each time), so skip them when reading the history. If edge table available: `degree_velocity(key, pattern_id)` — accelerating degree alongside geometric displacement = strong behavioral change confirmation.
 
 ### Dimension-specific drift
 
 Displacement is a single number — it hides WHICH dimension changed. For
-top drifters:
+top drifters read `dimension_diffs` (the per-dimension `late − early` change,
+tracked dimensions only):
 
 ```
-dive_solid(key, pattern_id) -> compare first vs last slice deltas
+find_drifting_entities(pattern_id) -> results[i].dimension_diffs
 -> Which dimension changed most? (e.g., counterparty count spike = new relationships,
    burst metric spike = activity change, value metric spike = monetary shift)
 ```
@@ -166,8 +171,9 @@ other dimensions' real changes are invisible in the ranking. In that case:
 
 - For each NON-dominant dimension: check if ANY drifter has significant
   change on THAT specific dimension
-- `dive_solid` on 3 random high-displacement entities, compare first vs
-  last slice PER DIMENSION separately — not just total displacement
+- Compare `dimension_diffs` PER DIMENSION across several high-displacement
+  entities — not just total displacement; dims in `untracked_dims` never
+  appear there
 - A drifter with small total displacement but large change on ONE dim
   is more interesting than a drifter with large displacement on a
   high-variance dimension
@@ -181,7 +187,8 @@ find_drifting_entities(pattern_id, rank_by_dimension="suppliers")
 ```
 
 Use this when you suspect a specific dimension is the signal but total
-displacement is dominated by a different high-variance dimension.
+displacement is dominated by a different high-variance dimension. A dimension
+in `untracked_dims` is refused: the slices do not follow it over time.
 
 ---
 
@@ -273,7 +280,8 @@ Use `compare_branches` to answer: which entities flipped anomaly status (`flippe
 ## Threshold sensitivity at a glance
 
 `sphere_overview()` carries a `theta_sensitivity_summary` block per
-pattern (when populated by a recent builder rebuild). The block tells
+pattern flagged by θ (when populated by a recent builder rebuild; a
+calibrated pattern has none, since θ does not decide its verdict). The block tells
 the agent — without a per-pattern drilldown — whether the chosen
 `anomaly_percentile` is in a smooth region of the population's
 `delta_norm` distribution or perched near a heavy-tail jump.
@@ -304,7 +312,7 @@ Quick triage rules:
 - **p95 inside a cliff pair** (e.g. `cliffs[0]['from'] == 'p95'`):
   do not recalibrate up — moving to p96 jumps theta materially.
   Consider tightening the percentile down (`p93` or below) instead.
-- **Empty `theta_sensitivity_summary`**: the sphere predates the
+- **Empty `theta_sensitivity_summary`** on a θ pattern: the sphere predates the
   diagnostic. Trigger a rebuild before relying on this surface.
 
 When the `theta_sensitivity_summary` block flags a non-trivial structure
@@ -317,6 +325,10 @@ theta_sensitivity_report(pattern_id)
 -> n_cliffs, stable_band, cliffs, theta_sensitivity (per-percentile sweep)
 -> interpretation, recommended_next_steps
 ```
+
+Both sweeps serve patterns flagged by θ only. On a calibrated pattern they
+return an error: its flag rate is the alarm budget, so tune `anomaly_percentile`
+and recalibrate, and judge a single verdict with `assess_anomaly_certainty`.
 
 `theta_sensitivity_report` wraps `theta_sensitivity` and reads the band / cliff
 structure into a single `recalibration_safety` verdict, so you do not have to
@@ -339,15 +351,16 @@ per-percentile ratios without the interpreted verdict.
 
 ## Dim-quality warnings
 
-`sphere_overview()` carries an optional `dim_quality_warnings[]` block per pattern surfacing silent build-time failure modes that break z-score / `delta_norm` semantics. These were previously invisible at agent runtime — the dim sat in the delta vector contributing nothing or contributing wrong signal, and the investigator had no way to know without scrolling the calibration log.
+`sphere_overview()` carries an optional `dim_quality_warnings[]` block per pattern surfacing silent build-time failure modes that break z-score / `delta_norm` semantics. Only the pattern's own dims are audited. On a calibrated pattern (`score_dims`), which ranks each score dim, kind tags and the z-score shape never reach the verdict: only `dead_dim`, `below_scale_floor` and `signed_tail_concentration` are reported there. These were previously invisible at agent runtime — the dim sat in the delta vector contributing nothing or contributing wrong signal, and the investigator had no way to know without scrolling the calibration log.
 
 | `type` | Trigger | Why it breaks `delta_norm` |
 |---|---|---|
-| `dead_dim` | `sigma_diag[i] < 1e-10` (zero variance across population) | z-score `(x - mu) / sigma` is undefined / explodes; the dim contributes nothing meaningful and silently dilutes other dims' signal |
+| `dead_dim` | `sigma_diag[i]` at the build's scale floor (0.01) and the values do not vary (a calibrated score dim: its score reference is flat); a property column (0/1 flag, floor 0.2) present on every row or on none | z-score `(x - mu) / sigma` is meaningless; the dim contributes nothing and silently dilutes other dims' signal. `dead_dimensions` of `find_clusters` / `get_centroid_map` / `contrast_populations` name the same dims |
+| `below_scale_floor` | `sigma_diag[i]` at the floor while the values vary (spread smaller than the floor, e.g. a tiny-valued centrality) | not dead — a calibrated score dim still counts in the verdict — but `delta_norm`-based tools (drift, similarity, clusters) see almost no change on it; rescale the column (log, unit change) |
 | `sparse_dim` | `dim_percentiles[d]['p50'] == 0` AND `p99 > 0` (mostly-zero with rare nonzero) | gaussian z-score assumption is wrong — empirical distribution is point-mass-at-zero plus a tail; Bregman divergence with poisson / bernoulli kind tag is the correct distance |
 | `dominant_dim_mass` | pattern-level: one dim's share of `((p99 − μ_d) / σ_d)²` across dims ≥ 0.70 | pattern's `delta_norm` ranking is effectively single-dim; the sphere is a one-dim detector on this pattern, multi-dim composition adds little |
 | `negative_space` | per-dim: `dim_percentiles[d]['p50'] == 0` AND `dimension_kinds[i] == "gaussian"` | gaussian z-score is wrong — empirical distribution is point-mass-at-zero, not centered on the mode; gaussian semantics treat zero as the typical value when it is actually the absence value |
-Each warning carries `type`, `dim_label` and `reason` (the offending value); the concrete remediation for each `type` is in the response's top-level `advice_by_warning_type[type]`. `dominant_dim_mass` additionally carries `evidence_value` (the firing metric — share) + `threshold` (the cutoff) so the agent can rank patterns by severity. Triage rules:
+Each warning carries `type`, `dim_label` and `reason` (the offending value); the concrete remediation for each `type` is in the response's top-level `advice_by_warning_type[type]`, or, when a type's advice differs between warnings (e.g. `dead_dim` on score vs non-score dims), in `advice_texts[advice_ref]` (or inline `advice` for a text that occurs once). `dominant_dim_mass` additionally carries `evidence_value` (the firing metric — share) + `threshold` (the cutoff) so the agent can rank patterns by severity. Triage rules:
 
 **Pattern-level calibration auditors** — `dominant_dim_mass` and `negative_space` are sphere-design-quality signals; if they fire, raise a calibration ticket rather than chasing the entities flagged by `find_anomalies` on the affected pattern — those entities are likely noise.
 
@@ -356,7 +369,7 @@ Each warning carries `type`, `dim_label` and `reason` (the offending value); the
 - **`sparse_dim` warning on a sparse counter** (e.g. tx-count where most accounts have zero): split into `is_active` (bernoulli) + `tx_count_when_active` (poisson) dims. The single-dim representation conflates two regimes.
 - **`dominant_dim_mass` warning**: cross-check per-polygon `reliability_flags.single_dim_driven` incidence on `find_anomalies` top-N for the same pattern — pattern-level dominance ⟹ high per-polygon incidence agreement. Raise a calibration ticket; consider splitting the dominant dim into its own pattern or re-weighting via `dimension_weights` so the other dims actually contribute.
 - **`negative_space` warning**: re-declare the dim with `kind='bernoulli'` (presence/absence) or `kind='poisson'` (count), or split into a binary `is_active` dim plus a continuous `value_when_active` dim. Same remediation family as `sparse_dim` but the trigger is gaussian-declared, not empirical-distribution-shaped.
-- **No `dim_quality_warnings` block**: pattern passed all four checks. Don't infer "perfectly healthy" — the warnings only catch the four specific silent-failure modes; other quality issues (correlated dims, stale data, drifted calibration) need separate diagnostics.
+- **No `dim_quality_warnings` block**: pattern passed every check. Don't infer "perfectly healthy" — the warnings only catch these specific silent-failure modes; other quality issues (correlated dims, stale data, drifted calibration) need separate diagnostics.
 
 ---
 
@@ -374,7 +387,9 @@ find_regime_changes(pattern_id, n_regimes=5)
 - Multiple small shifts = gradual evolution
 
 Use `compare_time_windows(pattern_id, pre_start, pre_end, post_start, post_end)`
-to identify which dimensions shifted and by how much.
+to identify which dimensions shifted and by how much. Both tools leave out the
+dimensions the temporal slices hold constant and list them in `untracked_dims`;
+a shift on those dimensions cannot be seen from slices.
 
 ---
 

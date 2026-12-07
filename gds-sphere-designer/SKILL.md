@@ -5,7 +5,7 @@ license: Apache-2.0
 compatibility: Requires hypertopos CLI (pip install hypertopos). No live MCP session needed for design phases.
 metadata:
   author: Karol Kedzia
-  version: 0.11.0
+  version: 0.14.0
   mcp-server: hypertopos
 ---
 
@@ -367,7 +367,7 @@ hypertopos build --config sphere.yaml --force --verbose
 
 ```
 open_sphere("my_sphere")
-sphere_overview()                    # Check: anomaly_rate ~5%, calibration_health = good, profiling_alerts, has_temporal
+sphere_overview()                    # Check: anomaly_rate ~5%, calibration.status = ok (theta patterns: calibration_health = good), profiling_alerts, has_temporal
 get_sphere_info()                    # Check: score_dims / score_axes on the continuous anchor patterns
 get_sphere_info()                    # Check: all lines present, total_rows correct
 get_line_profile("entities", "key_property")  # Check: value distribution makes sense
@@ -459,7 +459,7 @@ triangulation -- confirm via a different pattern where only one source contribut
 | `dimension_weights` | uniform (unset) | `kurtosis` amplifies heavy-tailed dimensions (weights >= 1); on a `delta_norm`-scored event pattern it can rank real anomalies worse than uniform weights, so set it only after comparing both on labelled or reviewed cases |
 | `gmm_n_components` | 3 | Increase if population has distinct sub-groups (e.g. retail vs corporate) |
 | `group_by_property` | null | Set when sub-populations have different normal behavior (e.g. per-country) |
-| `score_per_group` | false | Add with `group_by_property` to score each group against its own reference; each group keeps its own alarm budget |
+| `score_per_group` | false | Add with `group_by_property` to score each group against its own reference; each group has its own budget |
 | `tracked_properties` | null | Set for data quality tracking (which entities have null properties) |
 | `bootstrap_iterations` | 200 | Set to 0 to skip (fast iteration); raise to 500 for production stable-anomaly confidence |
 

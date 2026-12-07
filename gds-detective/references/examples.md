@@ -507,19 +507,19 @@ composite_risk(primary_key="SUPP-5678", line_id="suppliers")
 ```
 ```json
 {
-  "entity_key": "SUPP-5678",
-  "combined_p": 0.003,
-  "individual_p_values": [
-    {"pattern_id": "pt_suppliers", "p": 0.18},
-    {"pattern_id": "ev_orders", "p": 0.02},
-    {"pattern_id": "comp_line_items", "p": 0.04}
-  ]
+  "primary_key": "SUPP-5678",
+  "combined_p": null,
+  "n_patterns": 0,
+  "per_pattern": {
+    "pt_suppliers": {"is_anomaly": false, "delta_norm": 0.72, "excluded": "flagged_by_theta"}
+  },
+  "calibration": {"pt_suppliers": {"status": "ok", "guarantee": "none", "scope": "global", "n_ref": 1842, "calibrated_at": "2024-10-15T00:00:00+00:00"}}
 }
 ```
 
-**What to look for:** `combined_p < 0.05` via the Wilson harmonic-mean p-value (HMP) — robust under positive dependence between cross-pattern p-values. Each individual pattern shows borderline or non-significant p-values, but combined they are highly significant (p = 0.003).
+**What to look for:** `composite_risk` combines only calibrated p-values, via the Wilson harmonic-mean p-value (HMP) — robust under positive dependence between cross-pattern p-values; `combined_p < 0.05` is significant even when no single pattern flags the entity. A pattern flagged by θ has no p-value: it is listed with `excluded: "flagged_by_theta"` and left out. Here the anchor pattern is a θ pattern, so `combined_p` is `null` and the multi-pattern evidence is the source count from Step 1.
 
-**Finding:** "SUPP-5678 is normal in anchor pattern (delta_norm 0.72) but flagged by 2 other patterns: 22% event anomaly rate + 4 anomalous composites. HMP combined p-value = 0.003. Multi-pattern convergence confirms this entity as anomalous despite passing the primary pattern's theta threshold."
+**Finding:** "SUPP-5678 is normal in anchor pattern (delta_norm 0.72, below θ) but flagged by 2 other patterns: 22% event anomaly rate + 4 anomalous composites. No calibrated pattern covers this entity, so there is no combined p-value; the multi-pattern convergence (source_count 2) is the evidence that it is anomalous despite passing the primary pattern's θ."
 
 ---
 

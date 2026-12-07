@@ -5,7 +5,7 @@ license: Apache-2.0
 compatibility: Requires hypertopos MCP server. Designed for Claude Code and compatible agents.
 metadata:
   author: Karol Kędzia
-  version: 0.11.0
+  version: 0.14.0
   mcp-server: hypertopos
 ---
 
@@ -52,7 +52,7 @@ edge-dependent tools (`find_counterparties`, `find_geometric_path`,
 
 ### Sphere health gates
 
-**Pattern-level auditors in `dim_quality_warnings`** — beyond `dead_dim` and `sparse_dim` (per-dim signals), `sphere_overview` also surfaces `dominant_dim_mass` (pattern-level: one dim accounts for ≥70% of tail variance — sphere is effectively a one-dim detector on this pattern) and `negative_space` (gaussian-declared dims that empirically sit at zero — the gaussian z-score is wrong for them). When `dominant_dim_mass` fires, cross-check by inspecting `reliability_flags.single_dim_driven` incidence on `find_anomalies` top-N for that pattern — pattern-level dominance ⟹ high per-polygon incidence agreement. When `negative_space` fires, treat the affected dim's contribution to `delta_norm` as suspect and prefer `kind='bernoulli'` / `kind='poisson'` re-declaration over per-entity drill-down.
+**Pattern-level auditors in `dim_quality_warnings`** — beyond `dead_dim`, `below_scale_floor` and `sparse_dim` (per-dim signals), `sphere_overview` also surfaces `dominant_dim_mass` (pattern-level: one dim accounts for ≥70% of tail variance — sphere is effectively a one-dim detector on this pattern) and `negative_space` (gaussian-declared dims that empirically sit at zero — the gaussian z-score is wrong for them). When `dominant_dim_mass` fires, cross-check by inspecting `reliability_flags.single_dim_driven` incidence on `find_anomalies` top-N for that pattern — pattern-level dominance ⟹ high per-polygon incidence agreement. When `negative_space` fires, treat the affected dim's contribution to `delta_norm` as suspect and prefer `kind='bernoulli'` / `kind='poisson'` re-declaration over per-entity drill-down.
 
 **Label-aware dim audit (`audit_pattern_dims`)** — when the sphere carries a `label_audit:` block in `sphere.yaml` (`label_aware_available: true` on `get_sphere_info`), call `audit_pattern_dims(pattern_id, top_k=10)` to surface label-discriminating dims. The tool returns per-dim raw mu/sigma plus class-conditioned `mu_pos` / `sigma_pos` / `mu_neg` / `sigma_neg`, `cohens_d_pos_neg`, and the per-dim component of the Fisher LDA direction vector. Each dim carries `recommended_action` ∈ {`keep`, `split`, `drop_low_separation`, `investigate_drift`, `kind_mismatch_review`}. Use to: (a) confirm which dims are actually driving the positive class — high `|direction_component|` ⟹ informative axis; (b) flag dims with high `cohens_d_pos_neg` but low `|direction_component|` as candidates for `split` (compound signal — the raw separation is real but the dim conflates two regimes); (c) flag `drop_low_separation` candidates pre-rebuild (`|cohens_d| < 0.1` ⟹ dim contributes noise to delta vector). Spheres without `label_audit:` return a fallback shape with raw stats and `recommended_action: keep` — still useful for surfacing per-dim mu/sigma ranking without label semantics.
 
@@ -194,7 +194,7 @@ investigation on a single-detector hit.
 
 ```
 assess_anomaly_certainty(primary_key, pattern_id)
--> certainty_verdict: "high" | "moderate" | "low" | "contested"
+-> certainty_verdict: "high" | "medium" | "low" | "contested"
 -> certainty_score, conformal_p, signed_confidence,
    stability_across_alphas, reliability_flags
    (single_dim_driven, near_data_boundary, calibration_stale),
@@ -208,7 +208,7 @@ status — a confidently-normal entity scores `"high"` too. Gate routing:
   `[0.005, 0.01, 0.05]`), not single-dim-driven, not
   near the data boundary, calibration fresh. Open the case and run the full
   root-cause chain.
-- **`moderate`** — stable at some alphas, or at every alpha but held back by a
+- **`medium`** — stable at some alphas, or at every alpha but held back by a
   flag (single-dim-driven, near the boundary, stale calibration); investigate but keep the FP possibility
   open. Corroborate with one more detector before classifying CONFIRMED.
 - **`low`** — fragile (flagged at only one of several alphas; a normal entity
@@ -266,9 +266,9 @@ High contagion + large witness cohort = confirmed pattern (not isolated outlier)
 
 **As-of graph reconstruction:** for incident forensics, all six edge-table graph primitives (`contagion_score`, `contagion_score_batch`, `entity_flow`, `degree_velocity`, `propagate_influence`, `find_counterparties`) accept an optional `timestamp_cutoff` parameter (Unix seconds). When set, only edges with `timestamp <= cutoff` are considered. Use this to answer *"what did the neighborhood look like at time T?"* — e.g. pass the incident timestamp to contagion_score to see contamination state on that day, not today.
 
-Always report the evidence from `explain_anomaly`. On a calibrated pattern (non-empty `score_dims`) format:
-"Evidence: p={conformal_p} ({bits} bits); axes {axis: bits}; top dims {dim (z, bits)}."
-On other patterns report the repair set:
+Always report the evidence from `explain_anomaly`, and the rule behind it from its `calibration` object (`guarantee: "marginal"` = the alarm budget holds; `"none"` = a θ pattern or `status: "drift"`; also state `status: "stale"` / `"untested"`). On a calibrated pattern (non-empty `score_dims`) format:
+"Evidence: p={conformal_p} ({bits} bits); axes {axis: bits}; top dims {dim (z, pct_of_total %)}."
+On a pattern flagged by θ there is no p-value (no `conformal_p` in the response); report the repair set:
 "Repair: zero {repair_size} dims ({labels}) -> residual {residual_norm} (below theta={theta_norm})."
 
 ---
@@ -281,9 +281,10 @@ List tools answer in the compact format by default: an `omitted` map means numer
 cross_pattern_profile(key, line_id)     -> multi-source risk overview
 goto(key, line_id) -> get_polygon(pattern_id) -> anomaly dimensions
 explain_anomaly(key, pattern_id)        -> calibrated pattern: conformal_p, bits (-log2 p), axes {axis: {rank, bits}},
-  top_dimensions [{dim, z, bits, pct_of_total}] — bits add up per axis, z is the rank-Gaussian value.
-  Other patterns: top_dimensions [{dim, kind, delta, pct_of_total}]
-  pct_of_total is the dim's share of delta_norm² (the metric behind is_anomaly there);
+  top_dimensions [{dim, z, bits, pct_of_total}] — bits add up per axis, z is the rank-Gaussian value,
+  pct_of_total the dim's share of bits in percent.
+  θ patterns: top_dimensions [{dim, kind, delta, pct_of_total}], no conformal_p;
+  pct_of_total is the dim's share of delta_norm² in percent (the metric behind is_anomaly there);
   top_dimensions[0] is the dim whose removal drops delta_norm most.
   Each dim shows kind (gaussian/poisson/bernoulli) and signed delta.
   Interpret by kind: poisson dim unusual = count structure anomaly;

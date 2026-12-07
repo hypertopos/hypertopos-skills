@@ -5,7 +5,7 @@ license: Apache-2.0
 compatibility: Requires hypertopos MCP server. Designed for Claude Code and compatible agents.
 metadata:
   author: Karol Kędzia
-  version: 0.11.0
+  version: 0.14.0
   mcp-server: hypertopos
 ---
 
@@ -40,8 +40,10 @@ Every exploration starts here, regardless of the question:
 ```
 sphere_overview()        -> patterns, anomaly rates, calibration health, profiling_alerts
 get_sphere_info()        -> lines, columns, aliases, FTS availability
-anomaly_summary(top_pattern) -> what drives anomalies
+anomaly_summary(top_pattern) -> what drives anomalies (top_driving_dimensions: {dim, pct_of_total})
 ```
+
+Each pattern's verdict follows one of two rules, named by its `calibration` object (`{status, guarantee, scope, n_ref, calibrated_at}`): a calibrated pattern (non-empty `score_dims`) flags inside the alarm budget, `conformal_p ≤ 1 − anomaly_percentile/100` (`guarantee: "marginal"`); a pattern flagged by θ flags at `delta_norm ≥ θ` and has no `conformal_p` (`guarantee: "none"`). Shares of the evidence (`pct_of_total`) are percentages, and dimensions go by their bare names (`tx_count`).
 
 To explore a branch instead of main, pass `branch=` to `open_sphere`: `open_sphere(path, branch="my_branch")`. Use `manage_branch(action="list")` to see all available branches before opening one.
 
@@ -64,8 +66,10 @@ After these 3 calls, check for signals that guide next steps:
   calibrated score; on calibrated ones keep the smallest `conformal_p` instead).
 - **`profiling_alerts`** — run each alert's suggested call
   (`find_anomalies(rank_by_property=<dim>)`) on every pattern including composites.
-- **`dim_quality_warnings`** — four silent-failure auditors fire per pattern:
-  `dead_dim` (zero-variance dim; z-score undefined), `sparse_dim` (mostly-zero
+- **`dim_quality_warnings`** — silent-failure auditors fire per pattern:
+  `dead_dim` (constant dim; z-score meaningless), `below_scale_floor` (varying
+  dim whose spread is below the 0.01 scale floor — `delta_norm` tools barely see
+  it; rescale the column), `sparse_dim` (mostly-zero
   with rare nonzero tail; gaussian assumption wrong), `dominant_dim_mass`
   (pattern-level: one dim ≥ 70 % of tail variance — sphere is a one-dim detector
   on this pattern, multi-dim composition adds little), and `negative_space`
@@ -116,7 +120,8 @@ outlier clusters into population mu/sigma — raw profiles reveal them.
 | Signal | What to do |
 |---|---|
 | Entity line has status/default/churn/risk property | Go to gds-investigator for ground truth validation — highest priority |
-| `calibration_health = poor` | `recalibrate(pattern_id)` before trusting anomaly results |
+| `calibration.status` is `drift` / `stale` (or `calibration_health = poor` on a theta pattern) | `recalibrate(pattern_id)` before trusting anomaly results |
+| `calibration.status` is `untested` (`reason: "too_few_rows"`) | Rows were added since the calibration but too few to test them: read the flags with care until more rows arrive |
 | `geometry_mode = binary` | Skip anomaly tools. Use `find_hubs` + `get_polygon(pattern)` / `jump_polygon(...)` for an entity's relation neighbours + `get_centroid_map(pattern, group_by_line=X)`. If pattern has edge table (`edge_stats` returns `has_edge_table: true`), prefer `find_geometric_path(from, to, pattern)` for entity-to-entity reachability (paths scored by geometric coherence) and `extract_chains(pattern, seed_nodes=[entity])` for the time-ordered chains from that entity |
 | `inactive_ratio > 0.30` | `is_anomaly = true` means "active entity", not "problem" — verify with `contrast_populations` |
 | Multiple patterns on same entity line | Signal dilution risk. Check `anomaly_summary` on each. If recall is low, consider entity line isolation |

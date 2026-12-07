@@ -27,7 +27,7 @@ Template — how the fields nest:
 root: <entity_key> (severity=extreme)
   top_dimensions: [{dim, kind, delta, pct_of_total}, ...]
   children:
-    - edge_counterparty: <cp_key_A> (severity=moderate)
+    - edge_counterparty: <cp_key_A> (severity=medium)
         via_dim: <witness_dim_from_root>
         witness_counterparty_score_rank_pct: <rank>
         children:
@@ -49,17 +49,16 @@ Concrete example — what an actual confirmed-clique trace looks like:
     "severity": "extreme",
     "evidence": {
       "top_dimensions": [
-        {"dim": "amount_out_std", "kind": "gaussian", "delta": 13.3, "pct_of_total": 0.28},
-        {"dim": "sum_in", "kind": "gaussian", "delta": 10.7, "pct_of_total": 0.18}
+        {"dim": "amount_out_std", "kind": "gaussian", "delta": 13.3, "pct_of_total": 28.0},
+        {"dim": "sum_in", "kind": "gaussian", "delta": 10.7, "pct_of_total": 18.0}
       ],
-      "delta_norm": 25.16,
-      "conformal_p": 0.000004
+      "delta_norm": 25.16
     },
     "children": [
       {
         "entity_key": "ACC-MULE",
         "role": "edge_counterparty",
-        "severity": "moderate",
+        "severity": "medium",
         "evidence": {
           "via_dim": "amount_out_std",
           "witness_counterparty_score_rank_pct": 98.09
@@ -115,7 +114,7 @@ Concrete example — what an actual confirmed-clique trace looks like:
 {
   "role": "edge_counterparty",
   "entity_key": "ACC-MULE",
-  "severity": "moderate",
+  "severity": "medium",
   "evidence": {
     "via_dim": "amount_out_std",
     "witness_counterparty_score_rank_pct": 98.09,

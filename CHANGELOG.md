@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.14.0] — 2026-12-07
+
+### Changed
+
+- `gds-monitor`: drift reading explains the partial opening and closing windows left out of `find_drifting_entities` (and the forecasts) and how to read `num_slices` / `first_timestamp` / `last_timestamp`; the dim-quality table describes `dead_dim` as a constant dimension and adds `below_scale_floor`.
+- `gds-explorer`, `gds-investigator`: list `below_scale_floor` next to `dead_dim`.
+- `combine_anomaly_pvalues` / `classify_detector_consensus` skill examples use the `pattern_score` detector name; `mixed_signal` described as disagreement about the entity itself.
+- `gds-spark`: an `untested` batch on a mismatched window has `guarantee` `none` and the window `advice`; recalibrate on any `none` batch.
+- `gds-monitor`: a property column present on every row or none is `dead_dim`; advice that differs between warnings of one type is in `advice_texts[advice_ref]`.
+- gds-monitor: `dim_quality_warnings` on calibrated patterns report only dead score dims and signed-tail concentration.
+- gds-explorer: how to read `calibration.status: "untested"` and `guarantee: "none"` on a calibrated pattern.
+- `gds-monitor`: the θ sweeps (`theta_sensitivity`, `theta_sensitivity_report`) serve θ patterns only; on a calibrated pattern tune `anomaly_percentile` and judge single verdicts with `assess_anomaly_certainty`.
+- `gds-analyst`: `assess_anomaly_certainty` leaves swept alphas below the reference's resolution floor out of the verdict (`null` in `stability_across_alphas`).
+- Skills read the `calibration` object for the state of a verdict's calibration, treat `calibration_health`, `theta_norm` and `theta_sensitivity_summary` as θ-pattern fields, and describe the guarantee for later rows as a per-row probability, not a cap on a batch.
+- The monitor skill reads drift by the dimensions slices track and the forecast trend, without a threshold verdict on calibrated patterns.
+
 ## [0.13.1] — 2026-12-03
 
 ### Changed

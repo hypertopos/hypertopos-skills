@@ -5,7 +5,7 @@ license: Apache-2.0
 compatibility: Requires hypertopos MCP server. Designed for Claude Code and compatible agents.
 metadata:
   author: Karol Kędzia
-  version: 0.11.0
+  version: 0.14.0
   mcp-server: hypertopos
 ---
 
@@ -28,7 +28,7 @@ For concrete output examples of each recipe, see [references/examples.md](refere
 
 ## Alarm budget, cell gate and diverse selection
 
-On a calibrated pattern (non-empty `score_dims`), the candidate list of `find_anomalies` already carries a calibrated statement: `is_anomaly` means `conformal_p ≤ 1 − anomaly_percentile/100`, so at the 95th percentile about 5 % of a clean population is flagged. Treat that share as the expected false-alarm load before expensive downstream recipe steps run, and prefer the entities with the smallest `conformal_p` for manual verification. There is no entity-level FDR (the conformal p-values of the fitted population are its own ranks). `select="diverse"` uses submodular facility location to return candidates spanning different anomaly signatures rather than redundant near-duplicates — use it when the goal is to discover the range of anomaly types present, not just the most extreme instances. It also works on `attract_boundary`, `find_hubs` and `find_drifting_entities`.
+On a calibrated pattern (non-empty `score_dims`), the candidate list of `find_anomalies` already carries a calibrated statement: `is_anomaly` means `conformal_p ≤ 1 − anomaly_percentile/100`, so at the 95th percentile about 5 % of a clean population is flagged. Treat that share as the expected false-alarm load before expensive downstream recipe steps run, and prefer the entities with the smallest `conformal_p` for manual verification. There is no entity-level FDR (the conformal p-values of the fitted population are its own ranks). The response's `calibration` says whether the budget stands: `guarantee: "marginal"` under the p-value rule, `"none"` on a pattern flagged by θ (no `conformal_p` on its rows) or under `status: "drift"`. `select="diverse"` uses submodular facility location to return candidates spanning different anomaly signatures rather than redundant near-duplicates — use it when the goal is to discover the range of anomaly types present, not just the most extreme instances. It also works on `attract_boundary`, `find_hubs` and `find_drifting_entities`.
 
 **Cell gate** — when the pattern declares `fdr_hierarchy:` / `fdr_temporal_hierarchy:`, `fdr_alpha` with `fdr_resolution` / `fdr_temporal_resolution` keeps the cells enriched in anomalies (`fdr_method="storey"` by default over cells). The alarm budget and the cell gate are in [references/fdr-controls.md](references/fdr-controls.md).
 Read it when a recipe needs per-dimension significance or a hot-spot cell gate.
@@ -282,16 +282,18 @@ composite_risk(key, line_id)
    robust under positive dependence between p-values
    (the regime where multiple patterns fire on the same entity).
 -> combined_p < 0.05 = significant even if no single pattern flags it.
+-> only calibrated p-values are combined: a pattern flagged by θ is listed
+   with excluded="flagged_by_theta" (combined_p is null when none is left).
 
-combine_anomaly_pvalues(pattern_id, detectors=["delta_norm", "neighbor_contamination"])
+combine_anomaly_pvalues(pattern_id, detectors=["pattern_score", "neighbor_contamination"])
 -> Runs each named built-in detector to produce per-entity p-values, combines
    them via Wilson harmonic-mean p (HMP) — robust under positive dependence.
    Returns ranked entity list ascending by combined HMP.
--> Available detectors: delta_norm, neighbor_contamination, segment_shift,
+-> Available detectors: pattern_score, neighbor_contamination, segment_shift,
    trajectory_continuous (opt-in: pass it in detectors; reads the temporal history of the
    sampled entities). density_gap is aggregate-only and contributes no per-entity p.
 
-classify_detector_consensus(pattern_id, detectors=["delta_norm", "neighbor_contamination"])
+classify_detector_consensus(pattern_id, detectors=["pattern_score", "neighbor_contamination"])
 -> Categorical alternative to the scalar HMP: labels each entity's detector
    agreement pattern as anomalous_consensus / mixed_signal / normal_consensus /
    single_detector_signal. "mixed_signal" (one detector fires, another does not) is itself

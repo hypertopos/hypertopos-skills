@@ -83,31 +83,36 @@ investigation — possible order splitting or onboarding of new product lines."
 ```json
 {
   "pattern_id": "supplier_pattern",
-  "total_with_history": 1842,
+  "ranked_by": "displacement",
+  "untracked_dims": ["supplier_rating", "avg_gap_between_orders"],
+  "count": 10,
   "results": [
     {
-      "key": "SUPP-1234",
+      "primary_key": "SUPP-1234",
       "displacement": 3.82,
-      "direction": [0.71, -0.34, 0.58, 0.12],
-      "forecast_anomaly": true,
-      "reliability": "high",
-      "current_anomaly": false
+      "drift_direction": "deteriorating",
+      "dimension_diffs": {"total_spend": 3.1, "product_count": 1.9, "return_rate": 1.2},
+      "saturated_dims": [],
+      "num_slices": 12,
+      "drift_forecast": {"predicted_delta_norm": 4.6, "time_to_boundary": null, "reliability": "high"}
     },
     {
-      "key": "SUPP-5678",
+      "primary_key": "SUPP-5678",
       "displacement": 2.91,
-      "direction": [0.85, 0.11, -0.05, 0.02],
-      "forecast_anomaly": false,
-      "reliability": "medium",
-      "current_anomaly": false
+      "drift_direction": "neutral",
+      "dimension_diffs": {"total_spend": 2.7, "product_count": 0.3, "return_rate": -1.0},
+      "saturated_dims": ["total_spend"],
+      "num_slices": 9,
+      "drift_forecast": {"predicted_delta_norm": 3.0, "time_to_boundary": null, "reliability": "medium"}
     },
     {
-      "key": "SUPP-9012",
+      "primary_key": "SUPP-9012",
       "displacement": 2.44,
-      "direction": [-0.12, 0.92, 0.03, -0.08],
-      "forecast_anomaly": true,
-      "reliability": "high",
-      "current_anomaly": true
+      "drift_direction": "normalizing",
+      "dimension_diffs": {"total_spend": -0.4, "product_count": 2.3, "return_rate": 0.6},
+      "saturated_dims": [],
+      "num_slices": 15,
+      "drift_forecast": {"predicted_delta_norm": 1.8, "time_to_boundary": null, "reliability": "high"}
     }
   ]
 }
@@ -115,20 +120,21 @@ investigation — possible order splitting or onboarding of new product lines."
 
 **What to look for:**
 - `displacement > 2.0` = significant behavioral change
-- `forecast_anomaly=true` + `reliability=high` = early warning, entity
-  trending toward anomaly boundary
-- `current_anomaly=false` + `forecast_anomaly=true` = the critical case:
-  entity is normal NOW but predicted to become anomalous
-- Direction vector: similar directions across top drifters = systemic
-  population shift; random directions = independent entity changes
-- SUPP-1234 and SUPP-5678 both have high first-dimension values (0.71, 0.85)
-  = likely the same dimension driving drift. Use `rank_by_dimension` to
-  isolate per-dimension drift.
+- `drift_direction="deteriorating"` first: SUPP-1234 moves away from the
+  population centre, and its forecast slice norm keeps rising with high
+  reliability — early warning. The forecast is a trend of the slices, not a
+  verdict: check the current verdict with `get_solid` / `find_anomalies`
+- `dimension_diffs`: SUPP-1234 and SUPP-5678 both change most on
+  `total_spend` = likely the same dimension driving drift. Use
+  `rank_by_dimension` to isolate per-dimension drift
+- `saturated_dims=["total_spend"]` on SUPP-5678: its spend reached the slice
+  scale ceiling, so the real change is at least 2.7
+- `untracked_dims`: the slices hold these constant, so drift says nothing
+  about them — not "no change"
 
-**Finding:** "3 of top 10 drifters share dominant drift on dimension 1
-(likely total_spend). SUPP-1234 is currently normal but forecast to become
-anomalous with high reliability — early warning. Recommend dive_solid to
-confirm whether drift is gradual or sudden."
+**Finding:** "2 of the top 3 drifters change most on total_spend. SUPP-1234
+is deteriorating with a rising, high-reliability slice trend — early warning.
+Recommend dive_solid to confirm whether drift is gradual or sudden."
 
 ---
 

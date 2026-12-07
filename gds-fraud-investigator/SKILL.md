@@ -5,7 +5,7 @@ license: Apache-2.0
 compatibility: Requires hypertopos MCP server with a financial transaction sphere (account, pair, chain patterns).
 metadata:
   author: Karol Kędzia
-  version: 0.11.0
+  version: 0.14.0
   mcp-server: hypertopos
 ---
 
@@ -115,7 +115,7 @@ anchor, pair and chain patterns (expand chain keys) and intersect: entities in 2
 
 ### Alarm budget and diverse selection
 
-Screen with `select="diverse"` for K>10 and read `is_anomaly` as the alarm budget (`conformal_p ≤ 1 − anomaly_percentile/100` on calibrated patterns); the cell gate for hot-spot regions is in
+Screen with `select="diverse"` for K>10 and read `is_anomaly` as the alarm budget (`conformal_p ≤ 1 − anomaly_percentile/100` on calibrated patterns; `delta_norm ≥ θ`, with no `conformal_p`, on patterns flagged by θ). Every verdict response names its rule in `calibration` (`guarantee: "marginal"` = the budget holds, `"none"` = θ pattern or drift). The cell gate for hot-spot regions is in
 [references/phase2-signals.md](references/phase2-signals.md).
 
 ### Recipe: Risk Triage
@@ -191,7 +191,7 @@ most often turn an escalation into a false positive.
 
 ```
 assess_anomaly_certainty(primary_key, pattern_id)
--> certainty_verdict: "high" | "moderate" | "low" | "contested"
+-> certainty_verdict: "high" | "medium" | "low" | "contested"
 -> certainty_score, conformal_p, signed_confidence,
    stability_across_alphas, reliability_flags
    (single_dim_driven, near_data_boundary, calibration_stale),
@@ -209,7 +209,7 @@ confidently-normal entity also scores `"high"`). SAR-escalation routing:
   `[0.005, 0.01, 0.05]`), not single-dim-driven, not near the data boundary,
   calibration fresh. Solid foundation for escalation; proceed to
   the SAR narrative composers.
-- **`moderate`** — stable at some alphas, or at every alpha but held back by a
+- **`medium`** — stable at some alphas, or at every alpha but held back by a
   flag (single-dim-driven, near the boundary, stale calibration). Corroborate with one more detector
   (a chain pattern, a witness-cohort overlap) before escalating.
 - **`low`** — fragile: flagged at only one of several alphas (a normal entity
@@ -238,8 +238,9 @@ classification:
 - **`anomalous_consensus`** — 2+ detectors agree anomalous, none dissent. A
   corroborated escalation target; combine with `assess_anomaly_certainty="high"`
   for the strongest pre-SAR posture.
-- **`mixed_signal`** — detectors genuinely disagree. The hidden-mule /
-  legitimate-but-extreme surface; inspect which detector dissents via
+- **`mixed_signal`** — detectors genuinely disagree about the entity itself
+  (`segment_shift` never dissents: an ordinary segment says nothing about the
+  entity). The hidden-mule / legitimate-but-extreme surface; inspect which detector dissents via
   `cross_pattern_profile` before escalating — the disagreeing lens often names
   the concealment mechanism.
 - **`single_detector_signal`** — one lone detector fired; the weakest evidence
@@ -251,8 +252,8 @@ classification:
 
 The focal entity is always scored, even when the random sample missed it; `found=false`
 means it does not exist in the pattern. Gate rule of thumb: escalate to SAR only when
-`assess_anomaly_certainty` is `high`/`moderate` AND `consensus_classification`
-is `anomalous_consensus` (or a `moderate`/`high` certainty corroborated by a
+`assess_anomaly_certainty` is `high`/`medium` AND `consensus_classification`
+is `anomalous_consensus` (or a `medium`/`high` certainty corroborated by a
 second pattern). A `contested` certainty or a `single_detector_signal`
 consensus is a hold-and-corroborate signal, not an escalation.
 
@@ -268,7 +269,7 @@ are in [references/phase2-signals.md](references/phase2-signals.md); the full mo
 typology mapping are in [references/motif-detection.md](references/motif-detection.md).
 
 Key signals:
-- `anomaly_dimensions` / `explain_anomaly.top_dimensions` (each dim's share of `delta_norm²` + its `kind`) show WHICH behavioral features drive the detection
+- `anomaly_dimensions` / `explain_anomaly.top_dimensions` (`{dim, z | delta, pct_of_total}`: each dim's share of the evidence in percent; on θ patterns of `delta_norm²`, with its `kind`) show WHICH behavioral features drive the detection
   - `kind: poisson` dim anomalous = count/frequency structure deviation (structuring, burst)
   - `kind: bernoulli` dim anomalous = binary flag triggered (cross-border, FX flag, unusual channel)
   - `kind: gaussian` dim extreme = magnitude anomaly (large amount, high velocity)

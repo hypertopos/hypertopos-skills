@@ -5,7 +5,7 @@ license: Apache-2.0
 compatibility: Requires hypertopos MCP server. Designed for Claude Code and compatible agents.
 metadata:
   author: Karol Kędzia
-  version: 0.11.0
+  version: 0.14.0
   mcp-server: hypertopos
 ---
 
@@ -46,7 +46,7 @@ the most complete picture; skipping one leaves that category unchecked.
 
 ## Alarm budget, diverse selection, and the cell gate
 
-On a calibrated pattern (non-empty `score_dims`), large-population scans start from a calibrated statement: `is_anomaly` means `conformal_p ≤ 1 − anomaly_percentile/100`, so at the 95th percentile a 100K-entity population carries about 5K flags a clean population would also produce. Budget downstream cross-pattern and contamination work for that load: work the list in `anomaly_score` order (the default), or keep only the entities whose `conformal_p` is well below the budget. There is no entity-level FDR to switch on. Use `select="diverse"` to surface the distinct types of anomaly present in the population rather than ranking purely by severity; this applies submodular facility location to maximize geometric coverage across the result set, which is critical when the scan feeds into segment shift or trajectory shape analysis where variety matters more than extremity.
+On a calibrated pattern (non-empty `score_dims`), large-population scans start from a calibrated statement: `is_anomaly` means `conformal_p ≤ 1 − anomaly_percentile/100`, so at the 95th percentile a 100K-entity population carries about 5K flags a clean population would also produce. Budget downstream cross-pattern and contamination work for that load: work the list in `anomaly_score` order (the default), or keep only the entities whose `conformal_p` is well below the budget. There is no entity-level FDR to switch on. On a pattern flagged by θ there is no budget and no `conformal_p` (`calibration.guarantee` is `"none"`): prune by `delta_norm` against θ there. Use `select="diverse"` to surface the distinct types of anomaly present in the population rather than ranking purely by severity; this applies submodular facility location to maximize geometric coverage across the result set, which is critical when the scan feeds into segment shift or trajectory shape analysis where variety matters more than extremity.
 
 ```
 find_anomalies(pattern_id, top_n=50, select="diverse")
@@ -73,7 +73,7 @@ Coverage first, pruning second: the diverse call spans the anomaly types, the `c
 
 **Multi-resolution FDR — spatial × temporal hierarchies.** When the pattern declares `fdr_hierarchy:` (spatial) and/or `fdr_temporal_hierarchy:` (temporal) in `sphere.yaml`, `find_anomalies` accepts `fdr_resolution="<spatial_level>"` and `fdr_temporal_resolution="<temporal_level>"` with `fdr_alpha` to gate returned anomalies to cells enriched in `is_anomaly` (per-level BH/Storey FDR over cells, Storey by default). Use `fdr_resolution` to surface "this bank / this region is the hot-spot" (population-level rate spike in a sub-group), `fdr_temporal_resolution` for "this epoch fired" (time window with elevated density no single entity shows). Combined → intersection: an entity survives only when its cell cleared every named level on BOTH axes. Watch for degenerate levels (single-cell levels rejecting nothing) — drop to single-axis mode before raising alpha.
 
-**Which dimension drove a flag.** `explain_anomaly` splits the evidence (`bits = −log2 conformal_p`) over the scoring axes and then over the dimensions (`top_dimensions[].bits`), so root cause reads the driving dimension for each survivor straight from the explanation.
+**Which dimension drove a flag.** `explain_anomaly` splits the evidence (`bits = −log2 conformal_p`) over the scoring axes and then over the dimensions (`top_dimensions[].bits`, with `pct_of_total` in percent), so root cause reads the driving dimension for each survivor straight from the explanation. `anomaly_dimensions` on `find_anomalies` rows carry the same split as `{dim, z, pct_of_total}` (`{dim, delta, pct_of_total}` on a θ pattern).
 
 **Reliability filter before downstream work.** Every flagged polygon carries `reliability_flags` — two flags fire independently: `single_dim_driven=true` (one dim carries >70 % of `delta_norm²`; likely data-quality artefact rather than multi-dim fraud signal) and `low_confidence_bucket=true` (bootstrap `anomaly_confidence < 0.5`; fragile to resampling). Treat either as a soft hit before feeding into cross-pattern or contamination analysis — unstable anomalies inflate false discrepancy signals.
 

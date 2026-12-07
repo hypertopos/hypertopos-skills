@@ -8,13 +8,13 @@ Detector composition, cross-pattern lead-lag, hidden influencers and density gap
 — external rules engines, typology scores, chain-coherent run p-values):
 
 ```
-combine_anomaly_pvalues(pattern_id, detectors=["delta_norm", "neighbor_contamination"])
+combine_anomaly_pvalues(pattern_id, detectors=["pattern_score", "neighbor_contamination"])
 -> Runs each named built-in detector, combines per-entity p-values via Wilson HMP
    (robust under positive dependence). Returns entities ranked ascending by combined HMP.
--> Available detectors: delta_norm, neighbor_contamination, segment_shift,
+-> Available detectors: pattern_score, neighbor_contamination, segment_shift,
    trajectory_continuous (opt-in: pass it in detectors; reads the temporal history of the
    sampled entities). density_gap is aggregate-only, no per-entity p.
-classify_detector_consensus(pattern_id, detectors=["delta_norm", "neighbor_contamination"])
+classify_detector_consensus(pattern_id, detectors=["pattern_score", "neighbor_contamination"])
 -> Categorical label per entity: anomalous_consensus / mixed_signal / normal_consensus /
    single_detector_signal. "mixed_signal" is itself a signal — entity at boundary of two typologies.
 ```
@@ -110,7 +110,7 @@ for gap in result["gaps"]:
     )
 ```
 
-**Range space note:** `delta_range_*` is in **z-score (delta) space**, NOT raw property units. Dim labels with the `_d_` prefix mean "delta of <property>"; e.g. `_d_tx_count ∈ [-0.6, -0.4]` is "tx_count z-scored against the population sits between -0.6 σ and -0.4 σ". The tool does not map ranges back to raw property units; inverse-transform from the points table if you want raw units in the narrative.
+**Range space note:** `delta_range_*` is in **z-score (delta) space**, NOT raw property units. e.g. `tx_count ∈ [-0.6, -0.4]` is "tx_count z-scored against the population sits between -0.6 σ and -0.4 σ". The tool does not map ranges back to raw property units; inverse-transform from the points table if you want raw units in the narrative.
 
 **When the gap is real:** independence + uniform-marginal expectation says the bin should hold ~N entities, observed is far below, q ≤ α after BH. Interpretation: there's structural avoidance of this combination — possibly business logic, regulatory cutoff, or a class of entities that exits when both features cross specific thresholds together.
 

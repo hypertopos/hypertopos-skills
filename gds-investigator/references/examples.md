@@ -57,11 +57,16 @@ failure mode. Run composite_risk_batch on missed keys."
   "total_entities": 1842,
   "anomaly_count": 168,
   "anomaly_rate": 0.091,
-  "top_dimensions": [
-    {"dimension": "total_spend", "mean_abs_delta": 2.41, "contribution": 0.38},
-    {"dimension": "n_invoices", "mean_abs_delta": 1.87, "contribution": 0.29},
-    {"dimension": "avg_late_days", "mean_abs_delta": 1.12, "contribution": 0.18}
-  ]
+  "top_driving_dimensions": [
+    {"dim": "total_spend", "pct_of_total": 38.0},
+    {"dim": "n_invoices", "pct_of_total": 29.0},
+    {"dim": "avg_late_days", "pct_of_total": 18.0}
+  ],
+  "clusters": [
+    {"label": "elevated: total_spend", "count": 71, "driver_mean": 3.2, "examples": ["SUPP-1234", "SUPP-9012", "SUPP-0417"]},
+    {"label": "elevated: avg_late_days", "count": 40, "driver_mean": 2.6, "examples": ["SUPP-5678", "SUPP-2210", "SUPP-3301"]}
+  ],
+  "total_clusters": 9
 }
 ```
 
@@ -70,20 +75,32 @@ failure mode. Run composite_risk_batch on missed keys."
 **Output (key fields):**
 ```json
 {
-  "results": [
-    {"key": "SUPP-1234", "delta_norm": 4.82, "is_anomaly": true, "anomaly_dimensions": ["total_spend", "n_invoices"]},
-    {"key": "SUPP-5678", "delta_norm": 3.91, "is_anomaly": true, "anomaly_dimensions": ["avg_late_days"]},
-    {"key": "SUPP-9012", "delta_norm": 3.44, "is_anomaly": true, "anomaly_dimensions": ["total_spend"]}
-  ]
+  "polygons": [
+    {"primary_key": "SUPP-1234", "conformal_p": 0.0021, "is_anomaly": true,
+     "anomaly_dimensions": [{"dim": "total_spend", "z": 2.9, "pct_of_total": 61.0}, {"dim": "n_invoices", "z": 2.4, "pct_of_total": 33.0}]},
+    {"primary_key": "SUPP-5678", "conformal_p": 0.0064, "is_anomaly": true,
+     "anomaly_dimensions": [{"dim": "avg_late_days", "z": 2.7, "pct_of_total": 88.0}]},
+    {"primary_key": "SUPP-9012", "conformal_p": 0.011, "is_anomaly": true,
+     "anomaly_dimensions": [{"dim": "total_spend", "z": 2.5, "pct_of_total": 79.0}]}
+  ],
+  "calibration": {"status": "ok", "guarantee": "marginal", "scope": "global", "n_ref": 1842, "calibrated_at": "2024-10-15T00:00:00+00:00"}
 }
 ```
 
 **What to look for:**
-- `anomaly_rate` around 5-15% = healthy calibration. Above 20% = theta
-  too permissive, recalibrate first.
-- `top_dimensions` shows what DRIVES anomalies overall — not per entity.
-- `anomaly_dimensions` per entity shows which specific dimensions are
-  anomalous FOR THAT entity.
+- On a θ pattern, `anomaly_rate` around 5-15% = healthy calibration; above
+  20% = theta too permissive, recalibrate first. On a calibrated pattern the
+  rate sits near the alarm budget by construction: read `calibration` instead.
+- `top_driving_dimensions` shows what DRIVES anomalies overall — not per
+  entity. `clusters` groups anomalies by their single largest dimension
+  (`elevated:` / `missing:`); a few clusters covering most anomalies = a few
+  distinct anomaly types worth one investigation each.
+- `anomaly_dimensions` per entity shows which specific dimensions carry
+  the evidence FOR THAT entity: `{dim, z, pct_of_total}`, the share in percent
+  (`{dim, delta, pct_of_total}` on a pattern flagged by θ, which has no
+  `conformal_p`).
+- `calibration` says which rule the flags follow and whether it still holds:
+  `guarantee: "marginal"` with `status: "ok"` means the alarm budget stands.
 - CHECK BOTH ENDS: if all top anomalies have the same sign (e.g. all
   high spenders), use `attract_boundary` to check the other extreme.
 
@@ -104,16 +121,12 @@ unusual invoice pattern. Proceed with entity 360 on top 3."
   "key": "SUPP-1234",
   "delta_norm": 4.82,
   "is_anomaly": true,
-  "anomaly_dimensions": [
-    {"dimension": "total_spend", "delta": 3.91, "population_mu": 45200, "entity_value": 312000},
-    {"dimension": "n_invoices", "delta": 2.67, "population_mu": 24, "entity_value": 187}
-  ],
   "conformal_p": 0.0021,
   "bits": 8.9,
   "axes": {"mahal": {"rank": 0.998, "bits": 6.1}, "current": {"rank": 0.97, "bits": 2.8}},
   "top_dimensions": [
-    {"dim": "total_spend", "z": 2.9, "bits": 3.7, "pct_of_total": 0.61},
-    {"dim": "n_invoices", "z": 2.4, "bits": 2.0, "pct_of_total": 0.33}
+    {"dim": "total_spend", "z": 2.9, "bits": 3.7, "pct_of_total": 61.0},
+    {"dim": "n_invoices", "z": 2.4, "bits": 2.0, "pct_of_total": 33.0}
   ]
 }
 ```

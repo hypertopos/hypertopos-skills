@@ -18,7 +18,7 @@ returns and how to interpret it.
       "anomaly_count": 168,
       "anomaly_rate": 0.091,
       "geometry_mode": "continuous",
-      "calibration_health": "good",
+      "calibration": {"status": "ok", "guarantee": "marginal", "scope": "global", "n_ref": 1842},
       "has_temporal": true,
       "profiling_alerts": [
         {
@@ -35,6 +35,8 @@ returns and how to interpret it.
       "anomaly_count": 2891,
       "anomaly_rate": 0.060,
       "geometry_mode": "continuous",
+      "calibration": {"status": "ok", "guarantee": "none", "scope": "global", "n_ref": 48210},
+      "theta_norm": 4.12,
       "calibration_health": "good",
       "has_temporal": false
     }
@@ -46,11 +48,18 @@ returns and how to interpret it.
 `cross_pattern_discrepancy` is `null` when no two patterns share the same `entity_line`. When a sphere has two or more patterns on the same line (e.g. an anchor and an event pattern both keyed on `accounts`), the field returns `{"pairs": [{"pattern_a", "pattern_b", "shared_line", n_anomalous_only_in_a, n_anomalous_only_in_b, n_anomalous_in_both, n_anomalous_in_neither, jaccard_anomaly_overlap}]}` — high Jaccard means both detectors agree, low Jaccard means they catch different anomalies.
 
 **What to look for:**
-- `anomaly_rate` in 5-15% range = healthy calibration. Below 3% = theta too
-  strict (missing anomalies). Above 20% = theta too permissive (too many
-  false positives). Either way, `recalibrate` before trusting results.
-- `calibration_health = poor` = recalibrate immediately, anomaly results
-  are unreliable until fixed.
+- `calibration.status` = `drift` (the population moved since the calibration)
+  or `stale` (the calibration is old) = `recalibrate` before trusting results.
+  `untested` = rows were added since the calibration but too few to test them;
+  read the flags with care until more rows arrive.
+  `guarantee: "marginal"` = calibrated pattern: each entity is flagged with
+  probability at most the alarm budget while the population does not move.
+  `guarantee: "none"` on a calibrated pattern = the guarantee no longer holds
+  (drift, or rows added after an in-sample calibration).
+- Patterns flagged by theta (`guarantee: "none"`) also report `theta_norm` and
+  `calibration_health`: `anomaly_rate` in 5-15% = healthy; below 3% = theta too
+  strict, above 20% = too permissive; `calibration_health = poor` = recalibrate
+  immediately. A calibrated pattern's rate is its alarm budget by construction.
 - `geometry_mode = binary` = skip delta-based anomaly tools entirely, use
   `find_hubs` and `get_centroid_map` instead.
 - `has_temporal = true` = drift/regime detection available for this pattern.

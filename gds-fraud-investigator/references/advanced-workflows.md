@@ -45,12 +45,12 @@ result = mcp__hypertopos__find_calibration_influencers(
 # Step 2: per-entity triage — flag candidates whose top_dim_contributions
 # include >=3 of the AML adversarial-typology atoms:
 ATOMS = {
-    "_d_amount_uniformity",       # equal-amount structuring signature
-    "_d_return_ratio",            # round-trip / return chain signature
-    "_d_fan_asymmetry",           # in-degree vs out-degree imbalance
-    "_d_structuring_pct",         # below-CTR-threshold transaction share
-    "_d_counterpart_overlap",     # cluster overlap with known anomalous
-    "_d_intermediary_score",      # pass-through layering signature
+    "amount_uniformity",          # equal-amount structuring signature
+    "return_ratio",               # round-trip / return chain signature
+    "fan_asymmetry",              # in-degree vs out-degree imbalance
+    "structuring_pct",            # below-CTR-threshold transaction share
+    "counterpart_overlap",        # cluster overlap with known anomalous
+    "intermediary_score",         # pass-through layering signature
 }
 
 flagged = []
